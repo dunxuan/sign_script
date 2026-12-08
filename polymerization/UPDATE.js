@@ -107,6 +107,7 @@ var configBody = [
     { name: 'ciba', note: '词霸每日一句',},
     { name: 'deepseek', note: 'deepseek分析工具',},
     { name: 'sakurafrp', note: '樱花映射',},
+    { name: '18comic', note: '禁漫天堂',},
     
     // { name: '（修改这里）', note: '（修改这里）',},  // 添加新增内容
 ];
@@ -485,6 +486,15 @@ var subConfigSakurafrp = [
 ]
 
 
+// 定制化分配置表内容，18comic（禁漫天堂）
+// 注意：A=账号  B=是否执行  C=账号名称  D=密码
+var subConfig18comic = [
+  ['账号', '是否执行(是/否)', '账号名称(可不填写)', '密码'],
+  ['xxxxxxxx1', '是', '昵称1', 'xxxxxxxx'],
+  ['xxxxxxxx2', '否', '昵称2', 'xxxxxxxx']
+]
+
+
 // 定制化表
 var subConfig = {
   "ddmc"  : subConfigDdmc, 
@@ -533,6 +543,7 @@ var subConfig = {
   "tzgsc" : subConfigtzgsc,
   "shenhuifu" : subConfigshenhuifu,
   "sakurafrp" : subConfigSakurafrp,
+  "18comic" : subConfig18comic,
 }
 // var mosaic = "xxxxxxxx" // 马赛克
 // var strFail = "否"
