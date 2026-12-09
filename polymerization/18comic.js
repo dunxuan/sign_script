@@ -21,15 +21,9 @@ var logo = "艾默库 : https://github.com/imoki/sign_script";
 var JC_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-/* 站点域名池（按顺序尝试）
- *
- * 重要：金山文档的 HTTP 走 kdocs_proxy，该代理【禁止重定向】——
- * 一遇到 3xx 就直接返回 {"kdocs_proxy_err_msg":"Redirects are disabled"}。
- * 所以「入口跳转域名」（18comic.ink 等）在 AirScript 里必然失败，
- * 必须使用【真实站点域名】（首页直接 200 的那个）。
- *
- * 真实域名会不定期更换。若全部失败，请用浏览器打开任意入口域名，
- * 等它跳转后复制地址栏里的域名，替换下面第一项。
+/* 站点域名备份池（仅在官方发布页不可访问或其中域名全失效时使用）。
+ * 正常运行每次先访问官方发布页 jmcomicvv.site 自动发现实时域名，
+ * 所以这些值只是断网/发布页故障时的临时兜底，不需要日常手动维护。
  */
 var JC_DOMAINS = [
   "comic18j-fufi.com",
@@ -340,12 +334,92 @@ function jcIsProxyRedirectErr(resp, text) {
    18comic 业务层：选域名 / 登录 / 取活动ID / 签到
    ══════════════════════════════════════════════════════════ */
 
-/* 在域名池里挑一个能正常返回首页的域名，并锁定重定向后的真实域名 */
-function jcPickDomain() {
-  var tried = [];
+/* 每次运行优先从官方发布页发现当前域名；常规运行不依赖 JC_DOMAINS。 */
+var JC_PUB_URLS = [
+  "https://jmcomicvv.site/"
+];
+
+/* 从发布页 HTML 里按分组顺序提取域名（国内 → 一线 → 二线 → 东南亚 → 国际） */
+function jcParsePubDomains(html) {
+  var s = String(html);
+  var groups = ["china", "first_line", "second_line", "southeast_asia", "international"];
+  var out = [];
+  var seen = {};
+
+  function push(host) {
+    var d = String(host).toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .replace(/\/.*$/, "")
+      .replace(/:\d+$/, "")
+      .trim();
+    if (!d) return;
+    if (d.indexOf(".") < 0) return;
+    if (seen[d]) return;
+    seen[d] = 1;
+    out.push(d);
+  }
+
+  for (var g = 0; g < groups.length; g++) {
+    var cls = groups[g];
+    var blockRe = new RegExp('class="[^"]*' + cls + '[^"]*"([\\s\\S]{0,1200}?)(?:<div|$)', "i");
+    var m = s.match(blockRe);
+    if (!m) continue;
+    var spanRe = /<span[^>]*>\s*([^<]+?)\s*<\/span>/gi;
+    var sm;
+    while ((sm = spanRe.exec(m[1])) !== null) {
+      var v = sm[1].trim();
+      if (!v || v.indexOf(".") < 0) continue;
+      if (/^\+?\d/.test(v)) continue;
+      push(v);
+    }
+  }
+
+  /* 分组没匹配到就退回全局扫描（保持顺序去重） */
+  if (!out.length) {
+    var anyRe = /(?:https?:\/\/)?((?:comic18j|jmcomic|18comic)[a-z0-9\-]*\.[a-z]{2,6})/gi;
+    var am;
+    var guard = 0;
+    while ((am = anyRe.exec(s)) !== null && guard < 200) {
+      guard += 1;
+      push(am[1]);
+    }
+  }
+
+  return out;
+}
+
+/* 访问官方发布页，拿到当前所有可用网页域名 */
+function jcFetchPubDomains() {
+  for (var i = 0; i < JC_PUB_URLS.length; i++) {
+    var url = JC_PUB_URLS[i];
+    try {
+      var resp = jcRawGet(url, null, jcHostOf(url));
+      var text = jcRespText(resp);
+      var st = jcRespStatus(resp);
+      if (st === 200 && !jcIsChallenge(resp, text) && text.length > 200) {
+        var list = jcParsePubDomains(text);
+        if (list.length) {
+          jcLog("  📮 发布页 " + jcHostOf(url) + " 给出 " + list.length + " 个域名：" + list.join(", "));
+          return list;
+        }
+        jcLog("  ⚠ 发布页可访问，但没解析出域名");
+      } else {
+        var why = jcIsProxyRedirectErr(resp, text) ? "，跳转被代理拦截" : (jcIsChallenge(resp, text) ? "，Cloudflare 挑战" : "");
+        jcLog("  ✗ 发布页 " + jcHostOf(url) + " 不可用（HTTP " + st + why + "）");
+      }
+    } catch (e) {
+      jcLog("  ✗ 发布页 " + jcHostOf(url) + " 异常：" + (e && e.message ? e.message : e));
+    }
+  }
+  return [];
+}
+
+/* 依次验证候选域名，返回第一个首页可用的 */
+function jcProbeDomains(candidates, tried) {
   var hasProxyErr = false;
-  for (var i = 0; i < JC_DOMAINS.length; i++) {
-    var d = JC_DOMAINS[i];
+  for (var i = 0; i < candidates.length; i++) {
+    var d = candidates[i];
+    if (!d) continue;
     try {
       var resp = jcGet("https://" + d + "/", null, d);
       var text = jcRespText(resp);
@@ -367,10 +441,25 @@ function jcPickDomain() {
       jcLog("  ✗ 域名 " + d + " 异常：" + (e && e.message ? e.message : e));
     }
   }
-  var hint = hasProxyErr
-    ? "。当前域名都是跳转入口，换用真实域名（浏览器打开入口域名跳转后，把地址栏域名填到 JC_DOMAINS 第一项）"
-    : "";
-  throw new Error("所有域名都不可用 [" + tried.join(", ") + "]" + hint);
+  return null;
+}
+
+/* 选域名：官方发布页实时发现 → 备份池兜底 */
+function jcPickDomain() {
+  var tried = [];
+
+  var pub = jcFetchPubDomains();
+  if (pub.length) {
+    var hit = jcProbeDomains(pub, tried);
+    if (hit) return hit;
+    jcLog("  ↪ 发布页域名均不可用，回退备份域名池");
+  }
+
+  var hit2 = jcProbeDomains(JC_DOMAINS, tried);
+  if (hit2) return hit2;
+
+  throw new Error("所有域名都不可用 [" + tried.join(", ") +
+    "]。本次已尝试官方发布页 jmcomicvv.site 与备份域名池，请稍后重试或检查网络出口");
 }
 
 /* 从首页 HTML 取签到活动 ID */
@@ -512,6 +601,13 @@ function jcSign(domain, dailyId, oldStep) {
   }
   if (String(error) === "finished") {
     return { state: "finished", msg: msg || "今日已签到", raw: j, domain: domain };
+  }
+  /* 当前站点会直接返回繁体完成消息与奖励内容：
+   * 「您已經完成每日簽到，獲得 [ JCoin:20 ] [ EXP:20 ]」
+   * 这代表今天已成功签过，归类为 finished，并保留奖励文本。
+   */
+  if (/已經完成每日簽到|已经完成每日签到|今天已經簽到過|今天已经签到过|今日已签到/.test(msg)) {
+    return { state: "finished", msg: msg, raw: j, domain: domain };
   }
   if (Number(status) === 0 && /已[经簽签]|签[到過过]|已經簽到|今日|重复/.test(msg)) {
     return { state: "finished", msg: msg, raw: j, domain: domain };
