@@ -1,11 +1,11 @@
 {
   "site": "sakurafrp",
-  "updatedAt": "2026-12-09T11:21:39.339Z",
+  "updatedAt": "2026-12-09T11:27:46.770Z",
   "ok": false,
-  "probe": true,
-  "message": "⚠️ 未配置 Secrets，仅探测网络与验证码链路：❌ 签到失败 账号或密码错误: 用户名或密码错误",
+  "probe": false,
+  "message": "❌ 签到失败 签到验证码未通过（服务端要求点选九宫格）",
   "days": null,
-  "account": null,
-  "runId": "48290525705",
-  "runUrl": "https://github.com/dunxuan/sign_script/actions/runs/48290525705"
+  "account": "46***",
+  "runId": "48291545436",
+  "runUrl": "https://github.com/dunxuan/sign_script/actions/runs/48291545436"
 }
