@@ -13,7 +13,7 @@
     支持推送：
             bark、pushplus、Server酱、邮箱
             钉钉、discord、企业微信
-            息知、即时达、wxpusher
+            息知、即时达、wxpusher、飞书
 */
 
 var sheetNameConfig = "CONFIG"; // 总配置表
@@ -45,6 +45,7 @@ var jsonPush = [
   { name: "xizhi", key: "xxxxxx", flag: "0" },
   { name: "jishida", key: "xxxxxx", flag: "0" },
   { name: "wxpusher", key: "xxxxxx", flag: "0" },
+  { name: "feishu", key: "xxxxxx", flag: "0" },
 ]; // 推送数据，flag=1则推送
 var jsonEmail = {
   server: "",
@@ -610,6 +611,8 @@ function pushUnit(message, key, name){
       jishida(message, key);
     }else if (name == "wxpusher"){
       wxpusher(message, key)
+    }else if (name == "feishu"){
+      feishu(message, key)
     }
   }catch{
     console.log("📢 存在推送失败：" + name)
@@ -820,6 +823,26 @@ function jishida(message, key) {
   sleep(5000);
 }
 
+// 飞书自定义机器人 https://open.feishu.cn/open-apis/bot/v2/hook/{token}
+function feishu(message, key) {
+  message = messagePushHeader + message // 消息头最前方默认存放：【xxxx】
+  let url = ""
+  if(isHttpOrHttpsUrl(key)){  // 以http开头
+    url = key
+  }else{
+    url = "https://open.feishu.cn/open-apis/bot/v2/hook/" + key;
+  }
+  let data = {
+    "msg_type": "text",
+    "content": {
+        "text": message
+    }
+  }
+  let resp = HTTP.post(url, data);
+  // console.log(resp.json())
+  sleep(5000);
+}
+
 // wxpusher 适配两种模式：极简推送、标准推送
 function wxpusher(message, key) {
   message = message.replace(/\n/g, '<br>'); // 单独适配，将/n换行变成<br>，以实现换行
@@ -874,5 +897,4 @@ function wxpusher(message, key) {
   }
   sleep(5000);
 }
-
 
